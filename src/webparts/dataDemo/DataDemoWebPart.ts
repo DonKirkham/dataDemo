@@ -213,12 +213,18 @@ export default class DataDemoWebPart extends BaseClientSideWebPart<IDataDemoWebP
                 PropertyPaneTextField('apiBaseUrl', {
                   label: 'API base URL',
                   description: 'Base URL of the apiDemo Azure Function (Simple Auth / Entra App endpoints).',
-                  placeholder: DEFAULT_API_BASE_URL
+                  placeholder: DEFAULT_API_BASE_URL,
+                  multiline: true,
+                  rows: 2,
+                  resizable: false
                 }),
                 PropertyPaneTextField('apiResourceUri', {
                   label: 'API resource URI (Entra App)',
                   description: 'App ID URI the AadHttpClient requests a token for.',
-                  placeholder: DEFAULT_API_RESOURCE_URI
+                  placeholder: DEFAULT_API_RESOURCE_URI,
+                  multiline: true,
+                  rows: 2,
+                  resizable: false
                 })
               ]
             },
