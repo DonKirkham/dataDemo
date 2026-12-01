@@ -1,7 +1,8 @@
-// ABOUTME: Free-form Graph endpoint explorer for the DataDemo web part.
-// ABOUTME: Lets the user pick or type a v1.0 path, run it, and view the JSON response.
+// ABOUTME: The "MS Graph" panel: free-form Graph v1.0 queries through the SPFx MSGraphClientV3.
+// ABOUTME: Creates its own Graph client, then lets the user pick or type a path, run it, and view the JSON.
 
 import * as React from 'react';
+import { MSGraphClientFactory } from '@microsoft/sp-http';
 import {
   Stack,
   IStackTokens,
@@ -14,9 +15,9 @@ import {
   Spinner,
   SpinnerSize
 } from '@fluentui/react';
-import { IGraphQueryService } from '../models/IGraphQueryService';
-import { Logger } from '../utilities/logger';
-import styles from './DataDemo.module.scss';
+import { SpfxGraphExplorerService } from '../../services/SpfxGraphExplorerService';
+import { Logger } from '../../utilities/logger';
+import styles from './GraphExplorer.module.scss';
 
 const stackTokens: IStackTokens = { childrenGap: 10 };
 
@@ -30,11 +31,15 @@ const PRESET_PATHS: IDropdownOption[] = [
 
 const DEFAULT_PATH = '/me';
 
-export interface IGraphExplorerProps {
-  service: IGraphQueryService;
+interface IGraphExplorerProps {
+  graphClientFactory: MSGraphClientFactory;
 }
 
-const GraphExplorer: React.FC<IGraphExplorerProps> = ({ service }) => {
+const GraphExplorer = (props: IGraphExplorerProps): React.ReactElement => {
+  // The Graph client is async to obtain, so the panel holds the service (and
+  // any creation error) in state. The host only supplies the client factory.
+  const [service, setService] = React.useState<SpfxGraphExplorerService | undefined>(undefined);
+  const [initError, setInitError] = React.useState<string | undefined>(undefined);
   const [path, setPath] = React.useState<string>(DEFAULT_PATH);
   const [loading, setLoading] = React.useState(false);
   const [response, setResponse] = React.useState<unknown>(undefined);
@@ -51,8 +56,22 @@ const GraphExplorer: React.FC<IGraphExplorerProps> = ({ service }) => {
     setPath(val ?? '');
   }, []);
 
+  React.useEffect(() => {
+    let cancelled = false;
+    setService(undefined);
+    setInitError(undefined);
+    props.graphClientFactory.getClient('3')
+      .then((client) => { if (!cancelled) setService(new SpfxGraphExplorerService(client)); })
+      .catch((err) => {
+        if (cancelled) return;
+        Logger.error(`GraphExplorer init failed: ${(err as Error).message}`, err);
+        setInitError(`Failed to initialize service: ${(err as Error).message}`);
+      });
+    return () => { cancelled = true; };
+  }, [props.graphClientFactory]);
+
   const onRun = React.useCallback(async (): Promise<void> => {
-    if (!path) return;
+    if (!service || !path) return;
 
     setLoading(true);
     setResponse(undefined);
@@ -90,6 +109,20 @@ const GraphExplorer: React.FC<IGraphExplorerProps> = ({ service }) => {
       onRun().catch(() => undefined);
     }
   }, [loading, path, onRun]);
+
+  if (initError) {
+    return (
+      <MessageBar messageBarType={MessageBarType.error} data-automation-id="dataDemo-message-error">
+        {initError}
+      </MessageBar>
+    );
+  }
+
+  if (!service) {
+    return (
+      <Spinner size={SpinnerSize.large} label="Loading..." data-automation-id="dataDemo-spinner-loading" />
+    );
+  }
 
   return (
     <Stack tokens={stackTokens} data-automation-id="dataDemo-container-graphExplorer">

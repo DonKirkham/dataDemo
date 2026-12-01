@@ -1,18 +1,18 @@
-// ABOUTME: SharePoint CRUD operations using @pnp/sp (PnP JS v4).
-// ABOUTME: Mirrors SpfxSpService; adds runBatchDemo to showcase $batch on bulk writes.
+// ABOUTME: PnPjs + SharePoint: list CRUD through @pnp/sp's fluent API (PnP JS v4).
+// ABOUTME: Sets up its own spfi (optionally with session caching) and adds the $batch lifecycle demo.
 
-import { IEventItem } from '../models/IEventItem';
-import { ISpService, IListIdentifier } from '../models/ISpService';
-import { IBatchDemoService, IBatchDemoPhase, IBatchDemoResult } from '../models/IBatchDemoService';
-import { startOfTodayIso } from '../utilities/dateUtils';
-import { toSpWritePayload } from './itemMappers';
-import { SPFI } from '@pnp/sp';
+import { WebPartContext } from '@microsoft/sp-webpart-base';
+import { spfi, SPFI, SPFx } from '@pnp/sp';
 import '@pnp/sp/webs';
 import '@pnp/sp/lists';
 import '@pnp/sp/items';
 import '@pnp/sp/batching';
+import { Caching } from '@pnp/queryable';
+import { IEventItem } from '../models/IEventItem';
+import { ISpService, IListIdentifier } from '../models/ISpService';
+import { IBatchDemoService, IBatchDemoPhase, IBatchDemoResult } from '../models/IBatchDemoService';
 
-// Columns each read selects — kept identical to SpfxSpService for side-by-side.
+// Columns each read selects.
 const SELECT_FIELDS: string[] = [
   'Id', 'Title', 'Session', 'SessionDate', 'SessionType', 'EventSite', 'SessionLink',
   'Speaker/Id', 'Speaker/Title', 'Speaker/EMail'
@@ -24,17 +24,44 @@ const SAMPLE_PREFIX = 'SAMPLE:';
 const SAMPLE_TITLE = 'SAMPLE: New event. ID: ';
 const DEMO_COUNT = 10;
 
-export class PnPjsSpService implements ISpService, IBatchDemoService {
-  // Caching, when enabled, is configured on the SPFI instance in ServiceFactory,
-  // so the read methods below benefit from it transparently — no code change here.
-  constructor(private sp: SPFI) {}
+// SharePoint compares dates in UTC; anchor "today" at local midnight, then convert.
+function startOfTodayIso(): string {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+}
+
+// Shape an IEventItem into the REST write payload (lookup goes out as SpeakerId[]).
+function toWritePayload(item: IEventItem): Record<string, unknown> {
+  const payload: Record<string, unknown> = { Title: item.Title };
+  if (item.Session !== undefined) payload.Session = item.Session;
+  if (item.SessionDate !== undefined) payload.SessionDate = item.SessionDate;
+  if (item.SessionType !== undefined) payload.SessionType = item.SessionType;
+  if (item.EventSite !== undefined) {
+    payload.EventSite = item.EventSite?.Url
+      ? { Url: item.EventSite.Url, Description: item.EventSite.Description ?? item.EventSite.Url }
+      : null;
+  }
+  if (item.Speaker !== undefined) {
+    payload.SpeakerId = item.Speaker.map((s) => s.Id).filter((id) => id > 0);
+  }
+  return payload;
+}
+
+export class PnPjsSharePointService implements ISpService, IBatchDemoService {
+  private readonly sp: SPFI;
+
+  constructor(context: WebPartContext, siteUrl: string, useCache: boolean) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    this.sp = spfi(siteUrl).using(SPFx(context as any));
+    if (useCache) {
+      // Caching co-exists with the normal read path — same fluent query, now
+      // served from sessionStorage on repeat calls.
+      this.sp.using(Caching({ store: 'session' }));
+    }
+  }
 
   // READ: one fluent chain returns typed items — no URL, parsing, or status check.
   public async getItems(list: IListIdentifier): Promise<IEventItem[]> {
-    return this.getItemsNoBatch(list);
-  }
-
-  private async getItemsNoBatch(list: IListIdentifier): Promise<IEventItem[]> {
     const filter = `SessionDate ge datetime'${startOfTodayIso()}'`;
     return await this.sp.web.lists
       .getByTitle(list.title)
@@ -51,7 +78,7 @@ export class PnPjsSpService implements ISpService, IBatchDemoService {
     const result = await this.sp.web.lists
       .getByTitle(list.title)
       .items
-      .add(toSpWritePayload(item));
+      .add(toWritePayload(item));
     return result as IEventItem;
   }
 
@@ -61,7 +88,7 @@ export class PnPjsSpService implements ISpService, IBatchDemoService {
       .getByTitle(list.title)
       .items
       .getById(itemId)
-      .update(toSpWritePayload(item));
+      .update(toWritePayload(item));
     return { ...item, Id: itemId };
   }
 

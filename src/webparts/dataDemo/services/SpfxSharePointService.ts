@@ -1,32 +1,47 @@
-// ABOUTME: SharePoint CRUD operations using the built-in SPHttpClient REST API.
-// ABOUTME: No extra packages — SPFx context calls /_api/web/lists directly. Mirrors PnPjsSpService.
+// ABOUTME: SPFx + SharePoint: list CRUD through the built-in SPHttpClient against /_api/web/lists.
+// ABOUTME: No extra packages — hand-built URLs, headers, and response parsing.
 
+import { SPHttpClient, SPHttpClientResponse, ISPHttpClientOptions } from '@microsoft/sp-http';
 import { IEventItem } from '../models/IEventItem';
 import { ISpService, IListIdentifier } from '../models/ISpService';
-import { startOfTodayIso } from '../utilities/dateUtils';
-import { toSpWritePayload } from './itemMappers';
-import { SPHttpClient, SPHttpClientResponse, ISPHttpClientOptions } from '@microsoft/sp-http';
 
-// Columns each read selects — kept identical to PnPjsSpService for side-by-side.
+// Columns each read selects.
 const SELECT_FIELDS: string[] = [
   'Id', 'Title', 'Session', 'SessionDate', 'SessionType', 'EventSite', 'SessionLink',
   'Speaker/Id', 'Speaker/Title', 'Speaker/EMail'
 ];
 
-export class SpfxSpService implements ISpService {
+// SharePoint compares dates in UTC; anchor "today" at local midnight, then convert.
+function startOfTodayIso(): string {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+}
+
+// Shape an IEventItem into the REST write payload (lookup goes out as SpeakerId[]).
+function toWritePayload(item: IEventItem): Record<string, unknown> {
+  const payload: Record<string, unknown> = { Title: item.Title };
+  if (item.Session !== undefined) payload.Session = item.Session;
+  if (item.SessionDate !== undefined) payload.SessionDate = item.SessionDate;
+  if (item.SessionType !== undefined) payload.SessionType = item.SessionType;
+  if (item.EventSite !== undefined) {
+    payload.EventSite = item.EventSite?.Url
+      ? { Url: item.EventSite.Url, Description: item.EventSite.Description ?? item.EventSite.Url }
+      : null;
+  }
+  if (item.Speaker !== undefined) {
+    payload.SpeakerId = item.Speaker.map((s) => s.Id).filter((id) => id > 0);
+  }
+  return payload;
+}
+
+export class SpfxSharePointService implements ISpService {
   constructor(
     private spHttpClient: SPHttpClient,
     private siteUrl: string
   ) {}
 
-  // READ: passes through to getItemsNoBatch, mirroring the PnPjs getItems/
-  // getItemsNoBatch split for side-by-side reading.
+  // READ: hand-build the URL, GET, check response.ok, then parse + unwrap .value.
   public async getItems(list: IListIdentifier): Promise<IEventItem[]> {
-    return this.getItemsNoBatch(list);
-  }
-
-  // hand-build the URL, GET, check response.ok, then parse + unwrap .value.
-  private async getItemsNoBatch(list: IListIdentifier): Promise<IEventItem[]> {
     const filter = `SessionDate ge datetime'${startOfTodayIso()}'`;
     const url = `${this.siteUrl}/_api/web/lists/getbytitle('${list.title}')/items`
       + `?$select=${SELECT_FIELDS.join(',')}`
@@ -48,7 +63,7 @@ export class SpfxSpService implements ISpService {
   public async createItem(list: IListIdentifier, item: IEventItem): Promise<IEventItem> {
     const url = `${this.siteUrl}/_api/web/lists/getbytitle('${list.title}')/items`;
     const options: ISPHttpClientOptions = {
-      body: JSON.stringify(toSpWritePayload(item))
+      body: JSON.stringify(toWritePayload(item))
     };
 
     const response: SPHttpClientResponse = await this.spHttpClient.post(
@@ -72,7 +87,7 @@ export class SpfxSpService implements ISpService {
         'IF-MATCH': '*',
         'X-HTTP-Method': 'MERGE'
       },
-      body: JSON.stringify(toSpWritePayload(item))
+      body: JSON.stringify(toWritePayload(item))
     };
 
     const response = await this.spHttpClient.post(url, SPHttpClient.configurations.v1, options);

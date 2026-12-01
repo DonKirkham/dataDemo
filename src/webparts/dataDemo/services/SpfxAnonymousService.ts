@@ -2,18 +2,22 @@
 // ABOUTME: Fetches jokes from a public API to demonstrate unauthenticated HTTP requests.
 
 import { HttpClient, HttpClientResponse } from '@microsoft/sp-http';
-import { IJoke, IJokeService } from '../models/IJokeService';
 
-interface IJokeResponse {
-  id: number;
-  type: string;
+export interface IJoke {
   setup: string;
   punchline: string;
 }
 
-const JOKE_URL = 'https://official-joke-api.appspot.com/random_joke';
+// JokeAPI v2 two-part joke. `safe-mode` filters out anything unfit for a
+// conference screen; CORS is open (Access-Control-Allow-Origin: *).
+interface IJokeResponse {
+  setup: string;
+  delivery: string;
+}
 
-export class SpfxAnonymousService implements IJokeService {
+const JOKE_URL = 'https://v2.jokeapi.dev/joke/Any?safe-mode&type=twopart';
+
+export class SpfxAnonymousService {
   public readonly url = JOKE_URL;
 
   constructor(private httpClient: HttpClient) {}
@@ -29,6 +33,6 @@ export class SpfxAnonymousService implements IJokeService {
     }
 
     const joke: IJokeResponse = await response.json();
-    return { id: joke.id, setup: joke.setup, punchline: joke.punchline };
+    return { setup: joke.setup, punchline: joke.delivery };
   }
 }
