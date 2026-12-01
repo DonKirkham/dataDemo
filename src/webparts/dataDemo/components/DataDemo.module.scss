@@ -1,5 +1,5 @@
-/* ABOUTME: Styles for the DataDemo component. */
-/* ABOUTME: Provides layout and spacing for the CRUD table interface. */
+/* ABOUTME: Styles for the DataDemo host component: theme accent variables and the two pivots. */
+/* ABOUTME: Child panels read the --demo-accent custom properties defined here. */
 
 @import 'pkg:@fluentui/react/dist/sass/References.scss';
 
@@ -18,7 +18,7 @@
   --demo-pnpjs-rgb: 200, 0, 0;   // dark red — PnPjs transport
 
   // Active accent, driven by the selected first-tier transport and inherited
-  // by the second tier, the output region, and the joke punchline. Defaults to
+  // by the second tier, the output region, and the child panels. Defaults to
   // SPFx; the transport modifier classes below swap the triplet.
   --demo-accent-rgb: var(--demo-spfx-rgb);
   --demo-accent: rgb(var(--demo-accent-rgb));
@@ -99,179 +99,8 @@
     }
   }
 
-  // PnPjs-only Use Cache checkbox sitting in the CRUD toolbar — accent label,
-  // accent fill when checked, with a little gap from the buttons.
-  .useCacheCheckbox {
-    margin-left: 8px;
-
-    :global(.ms-Checkbox-text) {
-      color: var(--demo-accent);
-    }
-
-    :global(.ms-Checkbox.is-checked .ms-Checkbox-checkbox) {
-      background-color: var(--demo-accent);
-      border-color: var(--demo-accent);
-    }
-  }
-
-  // Summary line shown after a batch demo run — the request-count payoff.
-  .batchDemoResult {
-    margin-top: 8px;
-    font-size: 13px;
-    text-align: center;
-    color: var(--demo-accent);
-  }
-
   // Output region: text reflects the active transport.
   .output {
-    color: var(--demo-accent);
-
-    // DetailsList column header labels follow the transport accent.
-    :global(.ms-DetailsHeader-cellName) {
-      color: var(--demo-accent);
-    }
-
-    // Darken row text to black so it reads clearly and stays distinct from the
-    // muted grey of the disabled action icons. The Event Site link matches.
-    :global(.ms-DetailsRow-cell),
-    :global(.ms-DetailsRow-cell a),
-    :global(.ms-DetailsRow-cell a:hover),
-    :global(.ms-DetailsRow-cell a:active),
-    :global(.ms-DetailsRow-cell a:visited) {
-      color: #000;
-    }
-
-    // In-row action icons (Edit/Delete) follow the accent. Scoped to the
-    // DetailsList so the Add/Refresh toolbar buttons above it are unaffected.
-    :global(.ms-DetailsList .ms-Button-icon) {
-      color: var(--demo-accent);
-    }
-
-    // Disabled in-row action icons: keep the background transparent (normal) and
-    // mute the icon to the same grey as the disabled Add button label, rather
-    // than the accent color above.
-    :global(.ms-DetailsList .ms-Button.is-disabled),
-    :global(.ms-DetailsList .ms-Button:disabled) {
-      background-color: transparent !important;
-    }
-
-    :global(.ms-DetailsList .ms-Button.is-disabled .ms-Button-icon),
-    :global(.ms-DetailsList .ms-Button:disabled .ms-Button-icon) {
-      color: var(--neutralTertiary, #a19f9d) !important;
-    }
-
-    // Add Item / Batch Demo buttons take the active transport accent as their
-    // fill — but only while enabled. When disabled they fall back to a greyed-out
-    // look instead of the accent override.
-    .addButton,
-    .batchDemoButton {
-      &,
-      &:hover,
-      &:active {
-        background-color: var(--demo-accent);
-        border-color: var(--demo-accent);
-        color: white;
-      }
-
-      // Fluent flags a disabled button with the `is-disabled` class (and may not
-      // set the native :disabled attribute). !important overrides the accent fill
-      // above so the disabled button reads as greyed-out.
-      &:disabled,
-      &:global(.is-disabled) {
-        background-color: var(--neutralLighter, #f3f2f1) !important;
-        border-color: var(--neutralLight, #edebe9) !important;
-
-        &,
-        :global(.ms-Button-label) {
-          color: var(--neutralTertiary, #a19f9d) !important;
-        }
-      }
-    }
-
-    // Refresh button: accent text, icon, and border on a default (unfilled) button.
-    .refreshButton {
-      &,
-      &:hover,
-      &:active {
-        border-color: var(--demo-accent);
-        color: var(--demo-accent);
-      }
-
-      :global(.ms-Button-label),
-      :global(.ms-Button-icon) {
-        color: var(--demo-accent);
-      }
-    }
-
-    // Toolbar: Add/Refresh stay centered; the PnPjs Cache + Batch Demo group is
-    // pinned to the far right without shifting the centered pair.
-    .toolbar {
-      position: relative;
-    }
-
-    .toolbarRight {
-      position: absolute;
-      right: 0;
-      top: 50%;
-      transform: translateY(-50%);
-    }
-  }
-}
-
-.graphJson,
-.graphErrorJson {
-  margin: 0;
-  padding: 12px;
-  background-color: "[theme:neutralLighterAlt, default: #faf9f8]";
-  background-color: var(--neutralLighterAlt, #faf9f8);
-  border: 1px solid "[theme:neutralLight, default: #edebe9]";
-  border: 1px solid var(--neutralLight, #edebe9);
-  border-radius: 4px;
-  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
-  font-size: 12px;
-  line-height: 1.5;
-  max-height: 600px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.graphErrorJson {
-  color: "[theme:redDark, default: #a4262c]";
-  color: var(--redDark, #a4262c);
-  background-color: "[theme:redFaint, default: #fdf3f4]";
-  background-color: var(--redFaint, #fdf3f4);
-  border-color: "[theme:redLight, default: #f1bbbc]";
-  border-color: var(--redLight, #f1bbbc);
-}
-
-.required {
-  display: inline-block;
-  padding: 5px 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: "[theme:bodyText, default: #323130]";
-  color: var(--bodyText);
-
-  span {
-    color: "[theme:redDark, default: #a4262c]";
-    color: var(--redDark, #a4262c);
-  }
-}
-
-// Nudge the loading spinner down so it clears the toolbar above it, and tint it
-// with the active transport accent (cascaded from the .dataDemo ancestor) so it
-// matches the theme instead of the default site primary color.
-.loadingSpinner {
-  margin-top: 3.125rem; // 50px
-
-  :global(.ms-Spinner-circle) {
-    // Full ring (track) in a faint accent, moving arc in the full accent.
-    border-color: var(--demo-accent-faint);
-    border-top-color: var(--demo-accent);
-  }
-
-  :global(.ms-Spinner-label) {
     color: var(--demo-accent);
   }
 }

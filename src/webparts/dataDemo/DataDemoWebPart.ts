@@ -22,9 +22,8 @@ import { Placeholder } from '@pnp/spfx-controls-react';
 
 import { Logger, LogLevel } from './utilities/logger';
 
-import DataDemo from './components/DataDemo';
-import { IDataDemoProps } from './components/IDataDemoProps';
-import { ServiceFactory } from './services/ServiceFactory';
+import DataDemo, { IDataDemoProps } from './components/DataDemo';
+import { SpServiceFactory } from './services/SpServiceFactory';
 import { IListIdentifier } from './models/ISpService';
 
 export interface IStoredList {
@@ -48,7 +47,7 @@ const DEFAULT_API_RESOURCE_URI = 'api://99b202da-a167-4232-b6d7-7e4bb7a2fdaa';
 
 export default class DataDemoWebPart extends BaseClientSideWebPart<IDataDemoWebPartProps> {
 
-  private _factory: ServiceFactory | undefined;
+  private _factory: SpServiceFactory | undefined;
 
   private _apiConfig(): { baseUrl: string; resourceUri: string } {
     return {
@@ -93,6 +92,7 @@ export default class DataDemoWebPart extends BaseClientSideWebPart<IDataDemoWebP
     const element: React.ReactElement<IDataDemoProps> = React.createElement(
       DataDemo,
       {
+        context: this.context,
         factory: this._factory,
         site: { url: siteUrl, id: siteId },
         list: listIdentifier
@@ -117,7 +117,7 @@ export default class DataDemoWebPart extends BaseClientSideWebPart<IDataDemoWebP
       }];
     }
 
-    this._factory = new ServiceFactory(this.context, this._apiConfig());
+    this._factory = new SpServiceFactory(this.context, this._apiConfig());
     Logger.debug('onInit: web part initialized, service factory ready');
     return Promise.resolve();
   }
@@ -212,7 +212,7 @@ export default class DataDemoWebPart extends BaseClientSideWebPart<IDataDemoWebP
               groupFields: [
                 PropertyPaneTextField('apiBaseUrl', {
                   label: 'API base URL',
-                  description: 'Base URL of the apiDemo Azure Function (Simple Auth / Entra App endpoints).',
+                  description: 'Base URL of the apiDemo Azure Function, used by the Azure Function and Entra App tabs.',
                   placeholder: DEFAULT_API_BASE_URL,
                   multiline: true,
                   rows: 2,

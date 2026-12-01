@@ -1,29 +1,20 @@
-// ABOUTME: SharePoint CRUD operations using @pnp/graph (PnP JS v4 Graph).
-// ABOUTME: Mirrors SpfxGraphSpService; adds runBatchDemo to showcase $batch on bulk writes.
+// ABOUTME: PnPjs + MS Graph: list CRUD through @pnp/graph's fluent API (PnP JS v4).
+// ABOUTME: Sets up its own graphfi (optionally with session caching) and adds the $batch lifecycle demo.
 
-import { IEventItem } from '../models/IEventItem';
-import { ISpService, IListIdentifier } from '../models/ISpService';
-import { IBatchDemoService, IBatchDemoPhase, IBatchDemoResult } from '../models/IBatchDemoService';
-import { startOfTodayIsoNoMs } from '../utilities/dateUtils';
-import {
-  GRAPH_FIELD_SELECT,
-  IGraphListItem,
-  fromGraphItem,
-  toGraphWriteFields
-} from './graphMappers';
-import { GraphFI } from '@pnp/graph';
+import { WebPartContext } from '@microsoft/sp-webpart-base';
+import { graphfi, GraphFI, SPFx } from '@pnp/graph';
 import '@pnp/graph/sites';
 import '@pnp/graph/lists';
 import '@pnp/graph/list-item';
 import type { IListItems } from '@pnp/graph/list-item';
 import { GraphQueryable, IGraphQueryable, graphPatch } from '@pnp/graph/graphqueryable';
 import '@pnp/graph/batching';
-import { InjectHeaders, body } from '@pnp/queryable';
+import { Caching, InjectHeaders, body } from '@pnp/queryable';
+import { IEventItem, ISpeaker, IUrlField, SessionType } from '../models/IEventItem';
+import { ISpService, IListIdentifier } from '../models/ISpService';
+import { IBatchDemoService, IBatchDemoPhase, IBatchDemoResult } from '../models/IBatchDemoService';
 
-interface IGraphAddResult {
-  id: string;
-}
-
+const FIELD_SELECT = 'Title,Session,SessionDate,SessionType,EventSite,Speaker';
 const PREFER_NONINDEXED = 'HonorNonIndexedQueriesWarningMayFailRandomly';
 
 // Graph caps a single JSON $batch at 20 sub-requests; PnPjs chunks beyond that.
@@ -35,13 +26,92 @@ const SAMPLE_PREFIX = 'SAMPLE:';
 const SAMPLE_TITLE = 'SAMPLE: New event. ID: ';
 const DEMO_COUNT = 10;
 
-export class PnPjsGraphSpService implements ISpService, IBatchDemoService {
-  // Caching, when enabled, is configured on the GraphFI instance in
-  // ServiceFactory, so the read methods below benefit from it transparently.
-  constructor(
-    private graph: GraphFI,
-    private siteId: string
-  ) {}
+// Graph's shape for a list item: column values live under `fields`.
+interface IGraphSpeakerLookup {
+  LookupId: number;
+  LookupValue?: string;
+  Email?: string;
+}
+
+interface IGraphUrlField {
+  Description?: string;
+  Url?: string;
+}
+
+interface IGraphFields {
+  Title?: string;
+  Session?: string;
+  SessionDate?: string;
+  SessionType?: string;
+  EventSite?: string | IGraphUrlField;
+  Speaker?: IGraphSpeakerLookup[];
+}
+
+interface IGraphListItem {
+  id: string;
+  fields?: IGraphFields;
+}
+
+interface IGraphAddResult {
+  id: string;
+}
+
+// Graph's $filter on dates rejects fractional seconds, so trim the millis.
+function startOfTodayIsoNoMs(): string {
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return midnight.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function fromGraphItem(graphItem: IGraphListItem): IEventItem {
+  const f = graphItem.fields ?? {};
+  const speakers: ISpeaker[] | undefined = f.Speaker?.map((s) => ({
+    Id: s.LookupId,
+    Title: s.LookupValue ?? '',
+    EMail: s.Email
+  }));
+  const eventSite: IUrlField | undefined = typeof f.EventSite === 'string'
+    ? { Url: f.EventSite }
+    : f.EventSite?.Url
+      ? { Url: f.EventSite.Url, Description: f.EventSite.Description }
+      : undefined;
+
+  return {
+    Id: parseInt(graphItem.id, 10),
+    Title: f.Title ?? '',
+    Session: f.Session,
+    SessionDate: f.SessionDate,
+    SessionType: f.SessionType as SessionType | undefined,
+    EventSite: eventSite,
+    Speaker: speakers
+  };
+}
+
+// Graph can't write the Speaker lookup through /fields, so it is left out here
+// (the UI disables the Speaker picker on this endpoint).
+function toGraphWriteFields(item: IEventItem): Record<string, unknown> {
+  const fields: Record<string, unknown> = { Title: item.Title };
+  if (item.Session !== undefined) fields.Session = item.Session;
+  if (item.SessionDate !== undefined) fields.SessionDate = item.SessionDate;
+  if (item.SessionType !== undefined) fields.SessionType = item.SessionType;
+  if (item.EventSite !== undefined) {
+    fields.EventSite = item.EventSite?.Url
+      ? { Url: item.EventSite.Url, Description: item.EventSite.Description ?? item.EventSite.Url }
+      : null;
+  }
+  return fields;
+}
+
+export class PnPjsGraphService implements ISpService, IBatchDemoService {
+  private readonly graph: GraphFI;
+
+  constructor(context: WebPartContext, private siteId: string, useCache: boolean) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    this.graph = graphfi().using(SPFx(context as any));
+    if (useCache) {
+      this.graph.using(Caching({ store: 'session' }));
+    }
+  }
 
   // The list's items collection, optionally from a batched root.
   private items(list: IListIdentifier, root: GraphFI = this.graph): IListItems {
@@ -56,13 +126,9 @@ export class PnPjsGraphSpService implements ISpService, IBatchDemoService {
 
   // READ: upcoming sessions with the Speaker lookup expanded, sorted by date.
   public async getItems(list: IListIdentifier): Promise<IEventItem[]> {
-    return this.getItemsNoBatch(list);
-  }
-
-  private async getItemsNoBatch(list: IListIdentifier): Promise<IEventItem[]> {
     const itemsQuery = this.items(list).using(InjectHeaders({ Prefer: PREFER_NONINDEXED }));
 
-    itemsQuery.query.set('expand', `fields(select=${GRAPH_FIELD_SELECT})`);
+    itemsQuery.query.set('expand', `fields(select=${FIELD_SELECT})`);
     itemsQuery.query.set('$filter', `fields/SessionDate ge '${startOfTodayIsoNoMs()}'`);
     itemsQuery.query.set('$orderby', 'fields/SessionDate asc');
 
